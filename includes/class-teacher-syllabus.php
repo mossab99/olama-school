@@ -49,53 +49,6 @@ final class Olama_Teacher_Syllabus
         return $table;
     }
 
-    public static function handle()
-    {
-        global $wpdb;
-        check_admin_referer('olama_syllabus');
-        $year = Olama_School_Academic::get_active_year();
-        if (!$year || !self::available() || !current_user_can('read')) {
-            wp_die(esc_html__('Access denied.'));
-        }
-        $terms = array_column(Olama_School_Academic::get_semesters($year->id), 'semester_name', 'id');
-        $table = self::table();
-        $action = sanitize_key($_POST['decision'] ?? '');
-        $user = get_current_user_id();
-        if (current_user_can('manage_options') && in_array($action, array('approved', 'returned'), true)) {
-            $id = absint($_POST['submission'] ?? 0);
-            $ok = false;
-            if ($wpdb->query('START TRANSACTION') !== false) {
-                $row = $wpdb->get_row($wpdb->prepare(
-                    "SELECT * FROM $table WHERE id=%d AND year_id=%d AND status='pending' FOR UPDATE", $id, $year->id
-                ));
-                $changes = array('status' => $action, 'reviewer_id' => $user);
-                if ($row && $action === 'returned') {
-                    $units = json_decode($row->units, true);
-                    foreach ($units as &$item) {
-                        $item['note'] = sanitize_textarea_field(wp_unslash($_POST['feedback'] ?? ''));
-                    }
-                    unset($item);
-                    $changes['units'] = wp_json_encode($units);
-                }
-                $ok = $row && isset($terms[$row->semester_id]) && (int) $row->teacher_id !== $user
-                    && ($action === 'returned' || self::publish($row))
-                    && $wpdb->update($table, $changes, array('id' => $id)) === 1;
-                if ($ok) {
-                    $ok = $wpdb->query('COMMIT') !== false;
-                } else {
-                    $wpdb->query('ROLLBACK');
-                }
-            }
-        } else {
-            wp_die(esc_html__('Access denied.'));
-        }
-        if (!$ok) {
-            wp_die(self::label('Could not save. Refresh the review list and try again.', 'تعذر الحفظ. حدّث قائمة المراجعة وحاول مجدداً.'));
-        }
-        wp_safe_redirect(admin_url('admin.php?page=olama-school-curriculum&tab=teacher_syllabus&saved=1'));
-        exit;
-    }
-
     private static function previous($year, $term, $pair)
     {
         global $wpdb;
@@ -147,7 +100,7 @@ final class Olama_Teacher_Syllabus
         if (!$year || !self::available() || !current_user_can('read')
             || !isset(array_column(Olama_School_Academic::get_semesters($year->id), null, 'id')[$term])
             || !($pair = self::pairs($year->id)[$_POST['pair'] ?? ''] ?? null)
-            || !in_array($op, array('load', 'save', 'edit', 'send'), true)) {
+            || !in_array($op, array('load', 'save', 'edit', 'send', 'complete', 'reopen'), true)) {
             wp_send_json_error(null, 403);
         }
         if ($op === 'send' || $op === 'save') {
@@ -199,10 +152,12 @@ final class Olama_Teacher_Syllabus
             $abort();
         }
         $draft = $records = array();
-        $draft_id = 0;
+        $complete = $draft_id = 0;
         foreach ($rows as $row) {
             $row->units = json_decode($row->units, true);
-            if ($row->status === 'draft') {
+            if ($row->status === 'complete') {
+                $complete = $row->id;
+            } elseif ($row->status === 'draft') {
                 $draft = $row->units;
                 $draft_id = $row->id;
             } else {
@@ -210,10 +165,27 @@ final class Olama_Teacher_Syllabus
             }
         }
         $version = static fn($id, $data) => md5(wp_json_encode(array((int) $id, $data)));
-        if ($op !== 'load') {
-            if (($_POST['version'] ?? '') !== $version($draft_id, $draft)) {
+        $stamp = $version($draft_id, $draft);
+        if ($op !== 'load' && ($_POST['version'] ?? '') !== $stamp) {
+            $abort(409);
+        }
+        if ($op === 'complete') {
+            if (!$records || $draft || in_array('returned', array_column($records, 'status'), true)) {
                 $abort(409);
             }
+            if (!$complete && !$wpdb->insert($table, $scope + array(
+                'status' => 'complete', 'units' => '[]', 'submitted_at' => current_time('mysql')
+            ))) {
+                $abort();
+            }
+            $complete = true;
+        } elseif ($op !== 'load' && $complete) {
+            if ($wpdb->delete($table, array('id' => $complete)) !== 1) {
+                $abort();
+            }
+            $complete = false;
+        }
+        if (in_array($op, array('save', 'send', 'edit'), true)) {
             if ($op === 'edit') {
                 $target = $records[absint($_POST['record'] ?? 0)] ?? null;
                 if (!$target || !in_array($target->status, array('returned', 'pending'), true)
@@ -224,6 +196,10 @@ final class Olama_Teacher_Syllabus
                 $units = array_merge($draft, $target->units);
             }
             $draft = $op === 'send' ? array() : $units;
+            if ($op === 'save' && !array_filter($draft, static fn($u) =>
+                strlen($u['name']) || array_filter($u['lessons'], 'strlen'))) {
+                $draft = array();
+            }
             $scope['submitted_at'] = current_time('mysql');
             if ($op === 'send') {
                 $names = array();
@@ -246,13 +222,21 @@ final class Olama_Teacher_Syllabus
                     }
                 }
             }
+            if ($op === 'send' && !empty($_POST['finish'])) {
+                if (in_array('returned', array_column($records, 'status'), true)) {
+                    $abort(409);
+                }
+                if (!$wpdb->insert($table, $scope + array('status' => 'complete', 'units' => '[]'))) {
+                    $abort();
+                }
+            }
             if ($draft_id && !$draft) {
                 if ($wpdb->delete($table, array('id' => $draft_id)) !== 1) {
                     $abort();
                 }
                 $draft_id = 0;
             } elseif ($draft_id) {
-                if ($wpdb->update($table, array('units' => wp_json_encode($draft)), array('id' => $draft_id)) === false) {
+                if ($wpdb->update($table, array('units' => wp_json_encode($draft), 'submitted_at' => current_time('mysql')), array('id' => $draft_id)) === false) {
                     $abort();
                 }
             } elseif ($draft) {
@@ -266,14 +250,14 @@ final class Olama_Teacher_Syllabus
             $abort();
         }
         $result = array('version' => $version($draft_id, $draft));
-        if ($op === 'load' || $op === 'edit') {
-            $result += array('draft' => $draft, 'records' => array_values($records),
+        if (in_array($op, array('load', 'edit', 'complete', 'reopen'), true)) {
+            $result += array('complete' => (bool) $complete, 'draft' => $draft, 'records' => array_values($records),
                 'previous' => self::previous($year, $term, $pair));
         }
         wp_send_json_success($result);
     }
 
-    private static function publish($row)
+    public static function publish($row)
     {
         global $wpdb;
         $table = $wpdb->prefix . 'olama_curriculum_units';
@@ -313,5 +297,5 @@ final class Olama_Teacher_Syllabus
         return true;
     }
 }
-add_action('admin_post_olama_syllabus', array('Olama_Teacher_Syllabus', 'handle'));
+require_once __DIR__ . '/class-syllabus-review.php';
 add_action('wp_ajax_olama_outline', array('Olama_Teacher_Syllabus', 'workspace'));

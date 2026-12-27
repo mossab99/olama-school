@@ -126,6 +126,7 @@
   let units = [],
     history = [],
     scope = {},
+    complete = false,
     records = [],
     previous = [],
     version = "",
@@ -196,6 +197,7 @@
     }
   }
   function changed() {
+    complete = false;
     dirty = true;
     msg.textContent = T("Saving…", "جارٍ الحفظ…");
     clearTimeout(timer);
@@ -223,11 +225,15 @@
       }
       msg.textContent = T("Loading…", "جارٍ التحميل…");
       if (op === "send") {
-        await request("send", { units: JSON.stringify(payload(true)) });
+        await request("send", {
+          units: JSON.stringify(payload(true)),
+          finish: $("#os-confirm-all")?.checked ? "1" : "0",
+        });
         op = "load";
         editor.hidden = true;
       }
       const data = await request(op, { record });
+      complete = data.complete;
       records = data.records;
       previous = data.previous;
       units = data.draft.map(unit);
@@ -294,11 +300,28 @@
  ${u.closed ? "" : u.lessons.map((l, j) => `<div data-l="${j}"><div class="os-row">${grip}<small>${j + 1}</small><input type="text" data-key="title" value="${esc(l.title)}" placeholder="${lt}" aria-label="${lt} ${j + 1}">${btn("info", l.from || l.to || l.periods ? "•••" : "…", T("Pages and periods", "الصفحات والحصص"))}${actions()}</div>${l.show ? '<div class="os-row os-numbers">' + numbers(l) + "</div>" : ""}</div>`).join("") + btn("lesson", T("+ Lesson", "+ درس"))}</div>`,
    )
    .join("")}
- <div class="os-bar os-bottom">${btn("new", T("+ Unit", "+ وحدة"))}<span id="os-count"></span>${btn("retry", T("Save draft", "حفظ المسودة"))}${btn("review", T("Review and submit", "مراجعة وإرسال للاعتماد"))}</div>`;
+ <div id="os-finish"></div><div class="os-bar os-bottom">${btn("new", T("+ Unit", "+ وحدة"))}<span id="os-count"></span>${btn("retry", T("Save draft", "حفظ المسودة"))}${btn("review", T("Review and submit", "مراجعة وإرسال للاعتماد"))}</div>`;
     summary();
   }
   function summary() {
     const data = payload(true);
+    $("#os-finish").innerHTML =
+      !data.length &&
+      records.length &&
+      !records.some((r) => r.status === "returned")
+        ? complete
+          ? "✓ " +
+            T("All units entered", "تم تأكيد اكتمال المنهج") +
+            " " +
+            btn("reopen", T("Reopen", "إلغاء التأكيد"))
+          : btn(
+              "complete",
+              T(
+                "Confirm all units for this semester have been entered",
+                "تأكيد اكتمال إدخال جميع وحدات المنهج لهذا الفصل",
+              ),
+            )
+        : "";
     $("#os-count").textContent =
       T("Units ", "الوحدات ") +
       data.length +
@@ -488,7 +511,10 @@
           pair.selectedOptions[0].text + " · " + term.selectedOptions[0].text,
         ) +
         "</p>" +
-        payload(true).map(list).join(""),
+        payload(true).map(list).join("") +
+        (records.some((r) => r.status === "returned")
+          ? ""
+          : `<label><input type="checkbox" id="os-confirm-all"> ${T("These are the last units for this semester", "أؤكد اكتمال إدخال جميع وحدات المنهج لهذا الفصل")}</label>`),
       T("Submit", "إرسال"),
       () => {
         switchTo("send");
@@ -534,6 +560,19 @@
     const a = b.dataset.act,
       { i, j, u, l } = at(b);
     switch (a) {
+      case "complete":
+      case "reopen":
+        if (
+          a === "reopen" ||
+          confirm(
+            T(
+              "Have you submitted all units for this semester?",
+              "هل أرسلت جميع وحدات المنهج لهذا الفصل؟",
+            ),
+          )
+        )
+          switchTo(a);
+        return;
       case "paste":
         return paste();
       case "review":
@@ -571,6 +610,7 @@
           switchTo("edit", b.dataset.record);
         return;
       case "retry":
+        if (complete && !dirty) return;
         dirty = true;
         return flush().catch(fail);
       case "undo":
