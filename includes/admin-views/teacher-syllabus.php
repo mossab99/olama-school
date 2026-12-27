@@ -16,10 +16,10 @@ foreach ($wpdb->get_results("SELECT s.id, s.grade_id, s.subject_name, g.grade_na
 }
 $admin = current_user_can('manage_options');
 $table = Olama_Teacher_Syllabus::table();
-$where = $admin ? '' : $wpdb->prepare(' AND teacher_id=%d', get_current_user_id());
-$rows = $wpdb->get_results($wpdb->prepare(
-    "SELECT * FROM $table WHERE year_id=%d $where ORDER BY (status='pending') DESC, id DESC", $year->id
-));
+$rows = $admin ? $wpdb->get_results($wpdb->prepare(
+    "SELECT * FROM $table WHERE year_id=%d AND status IN ('pending','approved','returned')
+     ORDER BY (status='pending') DESC, id ASC", $year->id
+)) : array();
 $statuses = array(
     'pending' => $t('Pending approval', 'بانتظار الاعتماد'),
     'approved' => $t('Approved', 'معتمد'),
@@ -32,11 +32,8 @@ $url = admin_url('admin-post.php');
     <div class="notice notice-success inline"><p><?= esc_html($t('Saved successfully.', 'تم الحفظ بنجاح.')) ?></p></div>
 <?php endif; ?>
 <?php if ($pairs && $terms): ?>
-<form class="panel" method="post" action="<?= esc_url($url) ?>" id="os-syllabus-form">
-    <?php wp_nonce_field('olama_syllabus'); ?>
-    <input type="hidden" name="action" value="olama_syllabus">
-    <input type="hidden" name="decision" value="submit">
-    <h2><?= esc_html($t('New syllabus', 'إضافة منهج جديد')) ?></h2>
+<section class="panel" id="os-outline" data-url="<?= esc_url(admin_url('admin-ajax.php')) ?>" data-nonce="<?= esc_attr(wp_create_nonce('olama_outline')) ?>">
+    <h2><?= esc_html($t('Curriculum outline', 'وحدات المنهج')) ?></h2>
     <div class="fields">
     <?php foreach (array('term' => $terms, 'pair' => array_intersect_key($labels, $pairs)) as $field => $options): ?>
         <label><?= esc_html($field === 'term' ? $t('Semester', 'الفصل الدراسي') : $t('Grade and subject', 'الصف والمادة')) ?>
@@ -48,69 +45,16 @@ $url = admin_url('admin-post.php');
         </select></label>
     <?php endforeach; ?>
     </div>
-    <div id="os-unit-list">
-        <fieldset>
-            <label><?= esc_html($t('Unit title', 'عنوان الوحدة')) ?>
-                <input type="text" required maxlength="255" name="units[0][name]">
-            </label>
-            <label><?= esc_html($t('Lessons · one title per line', 'الدروس · عنوان واحد في كل سطر')) ?>
-                <textarea required rows="4" name="units[0][lessons]"></textarea>
-            </label>
-            <button type="button" class="button-link-delete" hidden><?= esc_html($t('Remove unit', 'حذف الوحدة')) ?></button>
-        </fieldset>
-    </div>
-    <button type="button" class="button" id="os-add-unit">+ <?= esc_html($t('Add unit', 'إضافة وحدة')) ?></button>
-    <p><?= esc_html($t('Approved units are added to the selected semester. Submit new units only.', 'تُضاف الوحدات المعتمدة إلى الفصل المختار. أرسل الوحدات الجديدة فقط.')) ?></p>
-    <input type="hidden" name="complete" value="1">
-    <button class="button button-primary"><?= esc_html($t('Save for approval', 'حفظ وإرسال للاعتماد')) ?></button>
-</form>
-<script>
-(() => {
-    const list = document.getElementById('os-unit-list');
-    const template = list.firstElementChild.cloneNode(true);
-    let index = 0;
-    function refresh() {
-        list.querySelectorAll('button').forEach(button => button.hidden = list.childElementCount === 1);
-    }
-    function addUnit() {
-        const unit = template.cloneNode(true);
-        index++;
-        unit.querySelectorAll('input,textarea').forEach(field => {
-            field.name = field.name.replace('[0]', '[' + index + ']');
-            field.value = '';
-        });
-        list.append(unit);
-        refresh();
-        return unit;
-    }
-    document.getElementById('os-add-unit').onclick = () => addUnit().querySelector('input').focus();
-    document.addEventListener('click', event => {
-        const button = event.target.closest('.os-revise');
-        if (!button) return;
-        const form = list.closest('form');
-        if (Array.from(list.querySelectorAll('input,textarea')).some(field => field.value.trim())
-            && !window.confirm(<?= wp_json_encode($t('Replace the current draft?', 'استبدال المسودة الحالية؟')) ?>)) return;
-        form.elements.term.value = button.dataset.term;
-        form.elements.pair.value = button.dataset.pair;
-        list.replaceChildren();
-        JSON.parse(button.dataset.units).forEach(item => {
-            const unit = addUnit();
-            unit.querySelector('input').value = item.name;
-            unit.querySelector('textarea').value = item.lessons.join('\n');
-        });
-        list.querySelector('input').focus();
-    });
-    list.onclick = event => {
-        if (event.target.matches('button') && list.childElementCount > 1) {
-            event.target.closest('fieldset').remove();
-            refresh();
-        }
-    };
-})();
-</script>
+    <p role="status" id="os-message"></p>
+    <div id="os-editor" hidden></div>
+    <dialog id="os-preview"></dialog>
+</section>
+<link rel="stylesheet" href="<?= esc_url(OLAMA_SCHOOL_URL . 'assets/css/teacher-outline.css?v=' . filemtime(OLAMA_SCHOOL_PATH . 'assets/css/teacher-outline.css')) ?>">
+<script defer src="<?= esc_url(OLAMA_SCHOOL_URL . 'assets/js/teacher-outline.js?v=' . filemtime(OLAMA_SCHOOL_PATH . 'assets/js/teacher-outline.js')) ?>"></script>
 <?php elseif (!$admin): ?>
 <p><?= esc_html($t('No semesters or assigned subjects available.', 'لا توجد فصول دراسية أو مواد مسندة متاحة.')) ?></p>
 <?php endif; ?>
+<?php if ($admin): ?>
 <section class="panel oc-review">
     <div class="oc-review-head">
         <h2><?= esc_html($admin ? $t('Review submissions', 'مراجعة المناهج') : $t('My submissions', 'مناهجي المرسلة')) ?></h2>
@@ -152,19 +96,21 @@ $url = admin_url('admin-post.php');
         </summary>
         <?php foreach (json_decode($row->units, true) as $unit): ?>
             <h3><?= esc_html($unit['name']) ?></h3>
-            <ol><?php foreach ($unit['lessons'] as $lesson): ?>
-                <li><?= esc_html($lesson) ?></li>
+            <ol><?php foreach ($unit['lessons'] as $i => $lesson): ?>
+                <li><?= esc_html($lesson) ?>
+                    <?php $d = $unit['details'][$i] ?? array();
+                    if (!empty($d['from']) || !empty($d['to'])): ?>
+                        · <?= esc_html($t('Pages', 'الصفحات')) ?> <bdi><?= esc_html(($d['from'] ?: '…') . '–' . ($d['to'] ?: '…')) ?></bdi>
+                    <?php endif; ?>
+                    <?php if (!empty($d['periods'])): ?> · <?= esc_html($t('Periods', 'الحصص')) ?> <?= (int) $d['periods'] ?><?php endif; ?></li>
             <?php endforeach; ?></ol>
         <?php endforeach; ?>
-        <?php if ($row->status === 'returned' && (int) $row->teacher_id === get_current_user_id() && isset($pairs[$key], $terms[$row->semester_id])): ?>
-            <button type="button" class="button os-revise" data-units="<?= esc_attr($row->units) ?>"
-                data-term="<?= (int) $row->semester_id ?>" data-pair="<?= esc_attr($key) ?>"><?= esc_html($t('Revise and resubmit', 'تعديل وإعادة إرسال')) ?></button>
-        <?php endif; ?>
         <?php if ($admin && $row->status === 'pending' && (int) $row->teacher_id !== get_current_user_id()): ?>
             <form method="post" action="<?= esc_url($url) ?>">
                 <?php wp_nonce_field('olama_syllabus'); ?>
                 <input type="hidden" name="action" value="olama_syllabus">
                 <input type="hidden" name="submission" value="<?= (int) $row->id ?>">
+                <label><?= esc_html($t('Feedback if returned', 'ملاحظة عند الإعادة')) ?><textarea name="feedback" rows="2"></textarea></label>
                 <button class="button button-primary" name="decision" value="approved"><?= esc_html($t('Approve and add to curriculum', 'اعتماد وإضافة إلى المنهج')) ?></button>
                 <button class="button" name="decision" value="returned"><?= esc_html($t('Return for changes', 'إعادة للتعديل')) ?></button>
             </form>
@@ -172,4 +118,5 @@ $url = admin_url('admin-post.php');
     </details>
 <?php endforeach; ?>
 </section>
+<?php endif; ?>
 </div>

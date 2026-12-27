@@ -1,0 +1,146 @@
+#os-outline [hidden] {
+  display: none !important;
+}
+#os-outline .os-bar,
+#os-outline .os-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#os-outline .os-bar {
+  padding: 12px 0;
+}
+#os-outline button {
+  border: 1px solid #ccd7ed;
+  border-radius: 8px;
+  background: white;
+  color: #304fbc;
+  cursor: pointer;
+  min-height: 34px;
+  padding: 4px 12px;
+  font: inherit;
+}
+#os-outline button:hover {
+  background: #edf3ff;
+}
+#os-outline button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#os-outline :is([data-act="review"], [data-act="apply"]) {
+  background: #3654c5;
+  color: white;
+}
+#os-outline :is(.os-card, .os-record) {
+  border: 1px solid #dce4f3;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 10px;
+  background: white;
+}
+#os-outline .os-record summary {
+  cursor: pointer;
+}
+#os-outline .os-head {
+  background: #eef3ff;
+  color: #273f98;
+  font-weight: 700;
+  border-radius: 8px;
+}
+#os-outline .os-row {
+  padding: 6px;
+  border-bottom: 1px solid #edf1fa;
+}
+#os-outline .os-row input[type="text"] {
+  margin: 0;
+  flex: 1;
+  min-width: 90px;
+  width: auto;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  font: inherit;
+  color: #172f4a;
+}
+#os-outline .os-row input[type="text"]:is(:focus, :hover) {
+  background: white;
+  border-color: #829ce7;
+}
+#os-outline .os-row button {
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  font-size: 17px;
+}
+#os-outline [data-act="delete"] {
+  color: #af3348;
+}
+#os-outline .os-actions {
+  opacity: 0.55;
+}
+#os-outline .os-row:is(:focus-within, :hover) .os-actions {
+  opacity: 1;
+}
+#os-outline .os-grip {
+  cursor: grab;
+  font-size: 20px;
+  color: #7084a1;
+}
+#os-outline .os-numbers label {
+  flex: 1 1 100px;
+}
+#os-outline .os-numbers input {
+  width: 75px;
+  margin: 0;
+}
+#os-outline .os-bottom {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  border-top: 1px solid #dce4f3;
+  z-index: 3;
+}
+#os-count {
+  flex: 1;
+}
+#os-outline dialog {
+  border: none;
+  border-radius: 16px;
+  width: min(600px, 86vw);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 20px;
+  color: #142c47;
+}
+#os-outline dialog::backdrop {
+  background: #10274780;
+}
+#os-outline textarea,
+#os-lines button {
+  width: 100%;
+  text-align: start;
+}
+#os-outline small,
+#os-message {
+  color: #506682;
+}
+#os-outline .os-error {
+  color: #ae2b3f;
+}
+@media (max-width: 640px) {
+  #os-outline .os-row {
+    gap: 2px;
+  }
+  #os-outline .os-actions {
+    display: none;
+  }
+  #os-outline .os-row:is(:focus-within, :hover) .os-actions {
+    display: flex;
+    flex-basis: 100%;
+    justify-content: end;
+  }
+  #os-outline .os-row button {
+    min-width: 38px;
+  }
+}

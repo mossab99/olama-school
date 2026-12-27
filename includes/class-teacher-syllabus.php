@@ -61,37 +61,25 @@ final class Olama_Teacher_Syllabus
         $table = self::table();
         $action = sanitize_key($_POST['decision'] ?? '');
         $user = get_current_user_id();
-        if ($action === 'submit') {
-            $term = absint($_POST['term'] ?? 0);
-            $pair = self::pairs($year->id)[sanitize_text_field(wp_unslash($_POST['pair'] ?? ''))] ?? null;
-            if (!$pair || !isset($terms[$term]) || empty($_POST['units']) || !is_array($_POST['units']) || empty($_POST['complete'])) {
-                wp_die(self::label('Incomplete submission or invalid assignment.', 'البيانات ناقصة أو التكليف غير صالح.'));
-            }
-            $units = array();
-            foreach (wp_unslash($_POST['units']) as $unit) {
-                $name = sanitize_text_field($unit['name'] ?? '');
-                $lessons = array_values(array_filter(array_map('sanitize_text_field',
-                    preg_split('/\R/u', sanitize_textarea_field($unit['lessons'] ?? ''))), 'strlen'));
-                if ($name === '' || mb_strlen($name) > 255 || !$lessons) {
-                    wp_die(self::label('Each unit needs a title and lessons.', 'أدخل عنواناً ودروساً لكل وحدة.'));
-                }
-                $units[] = compact('name', 'lessons');
-            }
-            $ok = $wpdb->insert($table, array(
-                'teacher_id' => $user, 'year_id' => $year->id, 'semester_id' => $term,
-                'grade_id' => $pair->grade_id, 'subject_id' => $pair->subject_id,
-                'units' => wp_json_encode($units), 'submitted_at' => current_time('mysql')
-            ));
-        } elseif (current_user_can('manage_options') && in_array($action, array('approved', 'returned'), true)) {
+        if (current_user_can('manage_options') && in_array($action, array('approved', 'returned'), true)) {
             $id = absint($_POST['submission'] ?? 0);
             $ok = false;
             if ($wpdb->query('START TRANSACTION') !== false) {
                 $row = $wpdb->get_row($wpdb->prepare(
                     "SELECT * FROM $table WHERE id=%d AND year_id=%d AND status='pending' FOR UPDATE", $id, $year->id
                 ));
+                $changes = array('status' => $action, 'reviewer_id' => $user);
+                if ($row && $action === 'returned') {
+                    $units = json_decode($row->units, true);
+                    foreach ($units as &$item) {
+                        $item['note'] = sanitize_textarea_field(wp_unslash($_POST['feedback'] ?? ''));
+                    }
+                    unset($item);
+                    $changes['units'] = wp_json_encode($units);
+                }
                 $ok = $row && isset($terms[$row->semester_id]) && (int) $row->teacher_id !== $user
                     && ($action === 'returned' || self::publish($row))
-                    && $wpdb->update($table, array('status' => $action, 'reviewer_id' => $user), array('id' => $id)) === 1;
+                    && $wpdb->update($table, $changes, array('id' => $id)) === 1;
                 if ($ok) {
                     $ok = $wpdb->query('COMMIT') !== false;
                 } else {
@@ -106,6 +94,183 @@ final class Olama_Teacher_Syllabus
         }
         wp_safe_redirect(admin_url('admin.php?page=olama-school-curriculum&tab=teacher_syllabus&saved=1'));
         exit;
+    }
+
+    private static function previous($year, $term, $pair)
+    {
+        global $wpdb;
+        $prior = null;
+        foreach (Olama_School_Academic::get_years() as $candidate) {
+            if ($candidate->start_date < $year->start_date && (!$prior || $candidate->start_date > $prior->start_date)) {
+                $prior = $candidate;
+            }
+        }
+        if (!$prior) {
+            return array();
+        }
+        $ordered = static function ($id) {
+            $list = Olama_School_Academic::get_semesters($id);
+            usort($list, static fn($a, $b) => strcmp($a->start_date, $b->start_date));
+            return array_map('intval', array_column($list, 'id'));
+        };
+        $index = array_search($term, $ordered($year->id), true);
+        $old = $ordered($prior->id)[$index] ?? 0;
+        if (!$old) {
+            return array();
+        }
+        $units = array();
+        foreach ($wpdb->get_results($wpdb->prepare(
+            "SELECT u.id, u.unit_name, l.lesson_title, l.periods
+             FROM {$wpdb->prefix}olama_curriculum_units u
+             LEFT JOIN {$wpdb->prefix}olama_curriculum_lessons l ON l.unit_id=u.id
+             WHERE u.grade_id=%d AND u.subject_id=%d AND u.semester_id=%d
+             ORDER BY u.unit_number+0,u.id,l.lesson_number+0,l.id",
+            $pair->grade_id, $pair->subject_id, $old
+        )) as $row) {
+            $units[$row->id] ??= array('name' => $row->unit_name, 'lessons' => array(), 'details' => array());
+            if ($row->lesson_title !== null) {
+                $units[$row->id]['lessons'][] = $row->lesson_title;
+                $units[$row->id]['details'][] = array('periods' => (int) $row->periods);
+            }
+        }
+        return array_values($units);
+    }
+
+    public static function workspace()
+    {
+        global $wpdb;
+        check_ajax_referer('olama_outline', 'nonce');
+        $year = Olama_School_Academic::get_active_year();
+        $term = absint($_POST['term'] ?? 0);
+        $user = get_current_user_id();
+        $op = sanitize_key($_POST['op'] ?? '');
+        if (!$year || !self::available() || !current_user_can('read')
+            || !isset(array_column(Olama_School_Academic::get_semesters($year->id), null, 'id')[$term])
+            || !($pair = self::pairs($year->id)[$_POST['pair'] ?? ''] ?? null)
+            || !in_array($op, array('load', 'save', 'edit', 'send'), true)) {
+            wp_send_json_error(null, 403);
+        }
+        if ($op === 'send' || $op === 'save') {
+            $input = json_decode(wp_unslash($_POST['units'] ?? ''), true);
+            if (!is_array($input) || (!$input && $op === 'send')) {
+                wp_send_json_error(null, 422);
+            }
+            $units = array();
+            foreach ($input as $item) {
+                $name = sanitize_text_field($item['name'] ?? '');
+                $note = sanitize_textarea_field($item['note'] ?? '');
+                $lessons = $details = array();
+                foreach ((array) ($item['lessons'] ?? array()) as $i => $text) {
+                    $title = sanitize_text_field($text);
+                    $d = $item['details'][$i] ?? array();
+                    $from = absint($d['from'] ?? 0);
+                    $to = absint($d['to'] ?? 0);
+                    $periods = absint($d['periods'] ?? 0) ?: 1;
+                    if ($op === 'send' && ($title === '' || $periods > 127 || ($to && $to < $from))) {
+                        wp_send_json_error(null, 422);
+                    }
+                    $lessons[] = $title;
+                    $details[] = compact('from', 'to', 'periods');
+                }
+                if ($op === 'send' && ($name === '' || mb_strlen($name) > 255 || !$lessons)) {
+                    wp_send_json_error(null, 422);
+                }
+                $units[] = compact('name', 'lessons', 'details', 'note');
+            }
+        }
+
+        $table = self::table();
+        $scope = array('teacher_id' => $user, 'year_id' => $year->id, 'semester_id' => $term,
+            'grade_id' => $pair->grade_id, 'subject_id' => $pair->subject_id);
+        $abort = static function ($code = 500) use ($wpdb) {
+            $wpdb->query('ROLLBACK');
+            wp_send_json_error(null, $code);
+        };
+        // Lock an existing parent even when this teacher has no draft yet.
+        if ($wpdb->query('START TRANSACTION') === false ||
+            !$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->users} WHERE ID=%d FOR UPDATE", $user))) {
+            $abort();
+        }
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id,status,units FROM $table WHERE teacher_id=%d AND year_id=%d AND semester_id=%d
+             AND grade_id=%d AND subject_id=%d AND status<>'withdrawn' ORDER BY id FOR UPDATE", array_values($scope)
+        ));
+        if ($wpdb->last_error) {
+            $abort();
+        }
+        $draft = $records = array();
+        $draft_id = 0;
+        foreach ($rows as $row) {
+            $row->units = json_decode($row->units, true);
+            if ($row->status === 'draft') {
+                $draft = $row->units;
+                $draft_id = $row->id;
+            } else {
+                $records[$row->id] = $row;
+            }
+        }
+        $version = static fn($id, $data) => md5(wp_json_encode(array((int) $id, $data)));
+        if ($op !== 'load') {
+            if (($_POST['version'] ?? '') !== $version($draft_id, $draft)) {
+                $abort(409);
+            }
+            if ($op === 'edit') {
+                $target = $records[absint($_POST['record'] ?? 0)] ?? null;
+                if (!$target || !in_array($target->status, array('returned', 'pending'), true)
+                    || $wpdb->update($table, array('status' => 'withdrawn'), array('id' => $target->id)) !== 1) {
+                    $abort(409);
+                }
+                unset($records[$target->id]);
+                $units = array_merge($draft, $target->units);
+            }
+            $draft = $op === 'send' ? array() : $units;
+            $scope['submitted_at'] = current_time('mysql');
+            if ($op === 'send') {
+                $names = array();
+                foreach ($records as $record) {
+                    foreach ($record->units as $existing) {
+                        $names[mb_strtolower(trim($existing['name']))] = true;
+                    }
+                }
+                foreach ($units as $unit) {
+                    $key = mb_strtolower(trim($unit['name']));
+                    if (isset($names[$key])) {
+                        $abort(422);
+                    }
+                    $names[$key] = true;
+                }
+                foreach ($units as $unit) {
+                    unset($unit['note']);
+                    if (!$wpdb->insert($table, $scope + array('units' => wp_json_encode(array($unit))))) {
+                        $abort();
+                    }
+                }
+            }
+            if ($draft_id && !$draft) {
+                if ($wpdb->delete($table, array('id' => $draft_id)) !== 1) {
+                    $abort();
+                }
+                $draft_id = 0;
+            } elseif ($draft_id) {
+                if ($wpdb->update($table, array('units' => wp_json_encode($draft)), array('id' => $draft_id)) === false) {
+                    $abort();
+                }
+            } elseif ($draft) {
+                if (!$wpdb->insert($table, $scope + array('status' => 'draft', 'units' => wp_json_encode($draft)))) {
+                    $abort();
+                }
+                $draft_id = $wpdb->insert_id;
+            }
+        }
+        if ($wpdb->query('COMMIT') === false) {
+            $abort();
+        }
+        $result = array('version' => $version($draft_id, $draft));
+        if ($op === 'load' || $op === 'edit') {
+            $result += array('draft' => $draft, 'records' => array_values($records),
+                'previous' => self::previous($year, $term, $pair));
+        }
+        wp_send_json_success($result);
     }
 
     private static function publish($row)
@@ -138,7 +303,8 @@ final class Olama_Teacher_Syllabus
             $unit_id = $wpdb->insert_id;
             foreach ($unit['lessons'] as $i => $title) {
                 if (!$wpdb->insert($wpdb->prefix . 'olama_curriculum_lessons', array(
-                    'unit_id' => $unit_id, 'lesson_number' => $i + 1, 'lesson_title' => $title
+                    'unit_id' => $unit_id, 'lesson_number' => $i + 1, 'lesson_title' => $title,
+                    'periods' => $unit['details'][$i]['periods'] ?? 1
                 ))) {
                     return false;
                 }
@@ -148,3 +314,4 @@ final class Olama_Teacher_Syllabus
     }
 }
 add_action('admin_post_olama_syllabus', array('Olama_Teacher_Syllabus', 'handle'));
+add_action('wp_ajax_olama_outline', array('Olama_Teacher_Syllabus', 'workspace'));
