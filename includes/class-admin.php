@@ -1336,6 +1336,8 @@ class Olama_School_Admin
         }
 
         if (isset($_GET['page']) && $_GET['page'] === 'olama-school-curriculum') {
+            wp_enqueue_style('olama-curriculum-workspace', OLAMA_SCHOOL_URL . 'assets/css/curriculum-workspace.css',
+                array('olama-admin-style', 'dashicons'), filemtime(OLAMA_SCHOOL_PATH . 'assets/css/curriculum-workspace.css'));
             $current_tab = isset($_GET['tab']) ? sanitize_text_field($_GET['tab']) : '';
 
             // If tab is missing, determine what it will default to in render_curriculum_management_page
@@ -2400,22 +2402,34 @@ class Olama_School_Admin
             'grade_id' => isset($_GET['grade_id']) ? intval($_GET['grade_id']) : 0,
         );
 
+        $icons = array('curriculum' => 'book', 'timeline' => 'calendar-alt', 'bulk_upload' => 'upload',
+            'analysis' => 'chart-bar', 'teacher_syllabus' => 'welcome-learn-more');
+        $title = Olama_School_Helpers::translate('Curriculum Management');
+        $year = Olama_School_Academic::get_active_year();
         ?>
-        <div class="wrap olama-school-wrap">
-            <h1>
-                <?php echo Olama_School_Helpers::translate('Curriculum Management'); ?>
-            </h1>
+        <div class="wrap olama-school-wrap os-curriculum" dir="<?php echo Olama_School_Helpers::is_arabic() ? 'rtl' : 'ltr'; ?>">
+            <header class="oc-header">
+                <div class="oc-heading">
+                    <h1><span class="dashicons dashicons-book-alt" aria-hidden="true"></span><?php echo esc_html($title); ?></h1>
+                    <?php if ($year): ?>
+                        <div class="oc-year"><span class="dashicons dashicons-calendar-alt" aria-hidden="true"></span>
+                            <?php echo esc_html(Olama_Teacher_Syllabus::label('Academic year', 'العام الدراسي')); ?>
+                            <bdi dir="ltr"><?php echo esc_html($year->year_name); ?></bdi>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <nav aria-label="<?php echo esc_attr($title); ?>">
+                    <?php foreach ($allowed_tabs as $tab_slug => $tab_data): ?>
+                        <a href="<?php echo esc_url(add_query_arg(array_merge(array('page' => 'olama-school-curriculum', 'tab' => $tab_slug), array_filter($base_params)), admin_url('admin.php'))); ?>"
+                            <?php if ($active_tab === $tab_slug) echo 'aria-current="page"'; ?>>
+                            <span aria-hidden="true" class="dashicons dashicons-<?php echo esc_attr($icons[$tab_slug]); ?>"></span>
+                            <?php echo esc_html($tab_data['label']); ?>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+            </header>
 
-            <h2 class="nav-tab-wrapper">
-                <?php foreach ($allowed_tabs as $tab_slug => $tab_data): ?>
-                    <a href="<?php echo esc_url(add_query_arg(array_merge(array('page' => 'olama-school-curriculum', 'tab' => $tab_slug), array_filter($base_params)), admin_url('admin.php'))); ?>"
-                        class="nav-tab <?php echo $active_tab === $tab_slug ? 'nav-tab-active' : ''; ?>">
-                        <?php echo $tab_data['label']; ?>
-                    </a>
-                <?php endforeach; ?>
-            </h2>
-
-            <div class="olama-tab-content" style="margin-top: 20px;">
+            <div class="olama-tab-content">
                 <?php
                 switch ($active_tab) {
                     case 'teacher_syllabus':

@@ -80,8 +80,7 @@ if ($import_error = get_transient('olama_import_error')) {
     </div>
 
     <!-- Export / Import / Delete Section -->
-    <div
-        style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #e2e8f0; display: flex; gap: 10px; align-items: center; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px;">
+    <div class="oc-tools">
         <form method="post" id="olama-export-curriculum-form" style="margin: 0; flex-shrink: 0;">
             <?php wp_nonce_field('olama_export_curriculum'); ?>
             <input type="hidden" name="olama_export_curriculum" value="true">
@@ -113,6 +112,9 @@ if ($import_error = get_transient('olama_import_error')) {
             </button>
         </form>
 
+        <details class="oc-delete">
+            <summary><?php echo esc_html(Olama_Teacher_Syllabus::label('Deletion options', 'خيارات الحذف')); ?></summary>
+            <div>
         <button type="button" class="button button-link-delete" id="olama-clear-curriculum-btn" disabled
             style="color: #dc2626; flex-shrink: 0; white-space: nowrap;">
             <span class="dashicons dashicons-trash" style="margin-top: 4px;"></span>
@@ -130,6 +132,8 @@ if ($import_error = get_transient('olama_import_error')) {
             <span class="dashicons dashicons-warning" style="margin-top: 4px;"></span>
             <?php echo Olama_School_Helpers::translate('FORCE DELETE EVERYTHING'); ?>
         </button>
+            </div>
+        </details>
     </div>
     <p class="description" style="margin-top: 10px; font-size: 11px; color: #64748b;">
         <?php echo Olama_School_Helpers::translate('Select Semester, Grade, and Subject to enable Export/Import.'); ?> |

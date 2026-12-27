@@ -27,28 +27,16 @@ $statuses = array(
 );
 $url = admin_url('admin-post.php');
 ?>
-<style>
-.os-syllabus{max-width:960px}
-.os-syllabus .panel{background:white;border:1px solid #dcdcde;padding:18px;margin:14px 0;border-radius:6px}
-.os-syllabus .fields{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
-.os-syllabus label{display:block;font-weight:600;flex:1;min-width:165px}
-.os-syllabus :is(select,input[type=text],textarea){display:block;width:100%;max-width:none;margin:6px 0 12px;font-weight:400}
-.os-syllabus fieldset{padding:14px 16px;background:#f6f8fa;border-inline-start:3px solid #2271b1;margin-bottom:14px}
-.os-syllabus summary{cursor:pointer;line-height:2}
-.os-syllabus summary span{color:#155981;background:#edf6ff;padding:4px 9px;border-radius:4px}
-.os-syllabus ol{list-style:decimal;margin-inline-start:24px}
-.os-syllabus details{overflow-wrap:anywhere}
-</style>
 <div class="os-syllabus" dir="<?= Olama_School_Helpers::is_arabic() ? 'rtl' : 'ltr' ?>">
 <?php if (isset($_GET['saved'])): ?>
     <div class="notice notice-success inline"><p><?= esc_html($t('Saved successfully.', 'تم الحفظ بنجاح.')) ?></p></div>
 <?php endif; ?>
-<h2><?= esc_html($t('Teacher Syllabus', 'مناهج المعلمين') . ' · ' . $year->year_name) ?></h2>
 <?php if ($pairs && $terms): ?>
 <form class="panel" method="post" action="<?= esc_url($url) ?>" id="os-syllabus-form">
     <?php wp_nonce_field('olama_syllabus'); ?>
     <input type="hidden" name="action" value="olama_syllabus">
     <input type="hidden" name="decision" value="submit">
+    <h2><?= esc_html($t('New syllabus', 'إضافة منهج جديد')) ?></h2>
     <div class="fields">
     <?php foreach (array('term' => $terms, 'pair' => array_intersect_key($labels, $pairs)) as $field => $options): ?>
         <label><?= esc_html($field === 'term' ? $t('Semester', 'الفصل الدراسي') : $t('Grade and subject', 'الصف والمادة')) ?>
@@ -123,18 +111,44 @@ $url = admin_url('admin-post.php');
 <?php elseif (!$admin): ?>
 <p><?= esc_html($t('No semesters or assigned subjects available.', 'لا توجد فصول دراسية أو مواد مسندة متاحة.')) ?></p>
 <?php endif; ?>
-<h2><?= esc_html($admin ? $t('Review submissions', 'مراجعة المناهج') : $t('My submissions', 'مناهجي المرسلة')) ?></h2>
+<section class="panel oc-review">
+    <div class="oc-review-head">
+        <h2><?= esc_html($admin ? $t('Review submissions', 'مراجعة المناهج') : $t('My submissions', 'مناهجي المرسلة')) ?></h2>
+        <?php $counts = array_count_values(array_column($rows, 'status')); ?>
+        <div class="oc-counts">
+            <?php foreach ($statuses as $status => $label): ?>
+                <span class="oc-status <?= esc_attr($status) ?>"><?= esc_html($label) ?> <b><?= (int) ($counts[$status] ?? 0) ?></b></span>
+            <?php endforeach; ?>
+        </div>
+    </div>
 <?php if (!$rows): ?>
-<p><?= esc_html($t('No submissions yet.', 'لا توجد طلبات حتى الآن.')) ?></p>
+    <div class="oc-empty">
+        <svg viewBox="0 0 144 108" width="144" height="108" aria-hidden="true">
+            <circle cx="72" cy="53" r="50" fill="#eef3ff"/>
+            <g stroke="#4965c5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M38 38h27l7 8h35v40H38z" fill="#aebffc"/>
+                <rect x="51" y="18" width="46" height="59" rx="5" fill="white" transform="rotate(8 74 47)"/>
+                <path d="M63 32l23 3m-24 6 16 2" stroke="#99afea"/>
+                <path d="M31 52h82l-6 35H38z" fill="#dbe5ff"/>
+                <path d="M64 63h16M24 29l-5-5m95 8 6-6m-3 14h8"/>
+                <circle cx="102" cy="81" r="14" fill="#17846e" stroke="white"/>
+                <path d="m96 81 4 4 8-9" stroke="white"/>
+            </g>
+        </svg>
+        <h3><?= esc_html($t('No submissions yet', 'لا توجد مناهج مرسلة حتى الآن')) ?></h3>
+        <p><?= esc_html($admin
+            ? $t('Teacher submissions will appear here for review and approval.', 'ستظهر هنا مناهج المعلمين لمراجعتها واعتمادها بعد إرسالها.')
+            : $t('Once you submit a syllabus, you can track its status here.', 'بعد إرسال المنهج، يمكنك متابعة حالة الاعتماد هنا.')) ?></p>
+    </div>
 <?php endif; ?>
 <?php foreach ($rows as $row):
     $key = $row->grade_id . '-' . $row->subject_id;
     $teacher = get_userdata($row->teacher_id);
     ?>
-    <details class="panel">
-        <summary><span><?= esc_html($statuses[$row->status]) ?></span>
+    <details>
+        <summary><span class="oc-status <?= esc_attr($row->status) ?>"><?= esc_html($statuses[$row->status]) ?></span>
             <strong><?= esc_html($labels[$key] ?? $key) ?></strong> ·
-            <?= esc_html(($terms[$row->semester_id] ?? '—') . ' · ' . ($teacher->display_name ?? '—') . ' · ' . $row->submitted_at) ?>
+            <?= esc_html(($terms[$row->semester_id] ?? '—') . ' · ' . ($teacher->display_name ?? '—') ) ?> · <bdi dir="ltr"><?= esc_html($row->submitted_at) ?></bdi>
         </summary>
         <?php foreach (json_decode($row->units, true) as $unit): ?>
             <h3><?= esc_html($unit['name']) ?></h3>
@@ -157,4 +171,5 @@ $url = admin_url('admin-post.php');
         <?php endif; ?>
     </details>
 <?php endforeach; ?>
+</section>
 </div>
