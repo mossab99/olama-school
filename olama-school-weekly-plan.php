@@ -31,6 +31,7 @@ if (file_exists(OLAMA_SCHOOL_PATH . 'vendor/autoload.php')) {
 // Include required classes
 require_once OLAMA_SCHOOL_PATH . 'includes/class-db.php';
 require_once OLAMA_SCHOOL_PATH . 'includes/class-admin.php';
+require_once OLAMA_SCHOOL_PATH . 'includes/class-teacher-syllabus.php';
 require_once OLAMA_SCHOOL_PATH . 'includes/class-academic.php';
 require_once OLAMA_SCHOOL_PATH . 'includes/class-academic-bridge.php';
 require_once OLAMA_SCHOOL_PATH . 'includes/class-grade.php';

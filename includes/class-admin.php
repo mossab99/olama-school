@@ -1175,7 +1175,7 @@ class Olama_School_Admin
             'olama-school',
             Olama_School_Helpers::translate('Curriculum Management'),
             Olama_School_Helpers::translate('Curriculum Management'),
-            'olama_access_curriculum_mgmt',
+            Olama_Teacher_Syllabus::available() ? 'read' : 'olama_access_curriculum_mgmt',
             'olama-school-curriculum',
             array($this, 'render_curriculum_management_page')
         );
@@ -2342,6 +2342,9 @@ class Olama_School_Admin
             'analysis' => array('label' => Olama_School_Helpers::translate('Analysis'), 'cap' => 'olama_manage_curriculum_analysis'),
         );
 
+        if (!current_user_can('olama_access_curriculum_mgmt')) {
+            $tabs_config = array();
+        }
         $allowed_tabs = array();
         foreach ($tabs_config as $id => $tab) {
             $caps = (array) $tab['cap'];
@@ -2355,6 +2358,10 @@ class Olama_School_Admin
             if ($has_access) {
                 $allowed_tabs[$id] = $tab;
             }
+        }
+
+        if (Olama_Teacher_Syllabus::available()) {
+            $allowed_tabs['teacher_syllabus'] = array('label' => Olama_Teacher_Syllabus::label('Teacher Syllabus', 'مناهج المعلمين'));
         }
 
         if (empty($allowed_tabs)) {
@@ -2411,6 +2418,9 @@ class Olama_School_Admin
             <div class="olama-tab-content" style="margin-top: 20px;">
                 <?php
                 switch ($active_tab) {
+                    case 'teacher_syllabus':
+                        include OLAMA_SCHOOL_PATH . 'includes/admin-views/teacher-syllabus.php';
+                        break;
                     case 'timeline':
                         $this->render_timeline_page_content();
                         break;
