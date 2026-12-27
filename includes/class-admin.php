@@ -1160,7 +1160,7 @@ class Olama_School_Admin
             'olama-school',
             Olama_School_Helpers::translate('Academic Management'),
             Olama_School_Helpers::translate('Academic Management'),
-            'read',
+            'olama_access_academic_mgmt',
             'olama-school-academic',
             array($this, 'render_academic_management_page')
         );
@@ -1175,7 +1175,7 @@ class Olama_School_Admin
             'olama-school',
             Olama_School_Helpers::translate('Curriculum Management'),
             Olama_School_Helpers::translate('Curriculum Management'),
-            Olama_Teacher_Syllabus::available() ? 'read' : 'olama_access_curriculum_mgmt',
+            'olama_access_curriculum_mgmt',
             'olama-school-curriculum',
             array($this, 'render_curriculum_management_page')
         );
@@ -2338,7 +2338,7 @@ class Olama_School_Admin
             'curriculum' => array('label' => Olama_School_Helpers::translate('Curriculum'), 'cap' => 'olama_manage_curriculum_list'),
             'timeline' => array(
                 'label' => Olama_School_Helpers::translate('Timeline'),
-                'cap' => array('olama_manage_curriculum_timeline', 'olama_view_curriculum_timeline')
+                'cap' => 'olama_view_curriculum_timeline'
             ),
             'bulk_upload' => array('label' => Olama_School_Helpers::translate('Bulk Upload'), 'cap' => 'olama_manage_curriculum_upload'),
             'analysis' => array('label' => Olama_School_Helpers::translate('Analysis'), 'cap' => 'olama_manage_curriculum_analysis'),
@@ -2537,8 +2537,8 @@ class Olama_School_Admin
         $tabs_config = array(
             'general'        => array('label' => __('General Settings', 'olama-school'), 'cap' => 'olama_manage_settings_general'),
             'shortcode'      => array('label' => __('Shortcode Generator', 'olama-school'), 'cap' => 'olama_manage_settings_shortcode'),
-            'backup'         => array('label' => __('Backup & Restore', 'olama-school'), 'cap' => 'manage_options'),
-            'logs'           => array('label' => __('Logs', 'olama-school'), 'cap' => 'manage_options'),
+            'backup'         => array('label' => __('Backup & Restore', 'olama-school'), 'cap' => 'olama_view_settings_backup'),
+            'logs'           => array('label' => __('Logs', 'olama-school'), 'cap' => 'olama_view_settings_logs'),
         );
 
         $allowed_tabs = array();
@@ -2721,21 +2721,21 @@ class Olama_School_Admin
 
     /**
      * Render the unified Logs tab in Plugin Settings.
-     * Accessible to manage_options only.
+     * Viewing is delegated separately from destructive log maintenance.
      */
     public function render_logs_tab_content()
     {
-        if ( ! current_user_can( 'manage_options' ) ) {
+        if ( ! current_user_can( 'olama_view_settings_logs' ) && ! current_user_can( 'manage_options' ) ) {
             wp_die( __( 'You do not have permission to view system logs.', 'olama-school' ) );
         }
 
         // ── Handle Actions ────────────────────────────────────────────────
-        if ( isset( $_POST['olama_clear_logs'] ) && check_admin_referer( 'olama_logs_action', 'olama_logs_nonce' ) ) {
+        if ( current_user_can('manage_options') && isset( $_POST['olama_clear_logs'] ) && check_admin_referer( 'olama_logs_action', 'olama_logs_nonce' ) ) {
             Olama_System_Logger::clear_all_logs();
             echo '<div class="notice notice-success is-dismissible"><p>' . __( 'All system logs cleared.', 'olama-school' ) . '</p></div>';
         }
 
-        if ( isset( $_POST['olama_prune_logs'] ) && check_admin_referer( 'olama_logs_action', 'olama_logs_nonce' ) ) {
+        if ( current_user_can('manage_options') && isset( $_POST['olama_prune_logs'] ) && check_admin_referer( 'olama_logs_action', 'olama_logs_nonce' ) ) {
             $days   = max( 1, intval( $_POST['prune_days'] ?? 30 ) );
             $pruned = Olama_System_Logger::prune_logs( $days );
             echo '<div class="notice notice-success is-dismissible"><p>' . sprintf( __( 'Deleted %d log entries older than %d days.', 'olama-school' ), $pruned, $days ) . '</p></div>';
@@ -2951,6 +2951,7 @@ class Olama_School_Admin
             <?php endif; ?>
         <?php endif; ?>
 
+        <?php if (current_user_can('manage_options')): ?>
         <!-- Maintenance Actions -->
         <div style="margin-top:40px; padding:20px; background:#f9f9f9; border:1px solid #ddd; border-radius:6px;">
             <h3 style="margin-top:0;"><?php _e( 'Log Maintenance', 'olama-school' ); ?></h3>
@@ -2974,6 +2975,7 @@ class Olama_School_Admin
             </form>
         </div>
 
+        <?php endif; ?>
         <script>
         (function() {
             // Auto-refresh countdown (30 seconds)
@@ -3076,11 +3078,11 @@ class Olama_School_Admin
             'data' => array('label' => __('Data Management', 'olama-school'), 'cap' => 'olama_manage_plans_data'),
             'load' => array(
                 'label' => __('Plan Load', 'olama-school'),
-                'cap' => array('olama_manage_plans_load', 'olama_view_plans_load')
+                'cap' => 'olama_view_plans_load'
             ),
             'coverage' => array('label' => __('Curriculum Coverage', 'olama-school'), 'cap' => 'olama_manage_plans_coverage'),
-            'search' => array('label' => Olama_School_Helpers::translate('Search Plan'), 'cap' => 'olama_manage_plans_list'),
-            'review' => array('label' => $review_label, 'cap' => 'olama_access_plans_mgmt'),
+            'search' => array('label' => Olama_School_Helpers::translate('Search Plan'), 'cap' => 'olama_search_plans'),
+            'review' => array('label' => $review_label, 'cap' => 'olama_review_queue'),
         );
 
         $allowed_tabs = array();

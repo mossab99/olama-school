@@ -10,16 +10,8 @@ final class Olama_Teacher_Syllabus
 
     public static function available()
     {
-        if (current_user_can('manage_options') || in_array('olama_teacher', wp_get_current_user()->roles, true)) {
-            return true;
-        }
-        // Also support assigned staff with custom roles without loading the staff roster.
-        global $wpdb;
-        $year = Olama_School_Academic::get_active_year();
-        return $year && get_current_user_id() && $wpdb->get_var($wpdb->prepare(
-            "SELECT 1 FROM {$wpdb->prefix}olama_teacher_assignments WHERE academic_year_id=%d AND teacher_id=%d LIMIT 1",
-            $year->id, get_current_user_id()
-        ));
+        return current_user_can('manage_options') ||
+            (current_user_can('olama_access_curriculum_mgmt') && current_user_can('olama_teacher_syllabus'));
     }
 
     public static function pairs($year)
@@ -62,7 +54,7 @@ final class Olama_Teacher_Syllabus
         global $wpdb;
         check_admin_referer('olama_syllabus');
         $year = Olama_School_Academic::get_active_year();
-        if (!$year || !current_user_can('read')) {
+        if (!$year || !self::available() || !current_user_can('read')) {
             wp_die(esc_html__('Access denied.'));
         }
         $terms = array_column(Olama_School_Academic::get_semesters($year->id), 'semester_name', 'id');

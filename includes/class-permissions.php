@@ -46,6 +46,7 @@ class Olama_School_Permissions
                 'caps' => array(
                     'olama_access_plans_mgmt' => __('Access Management', 'olama-school'),
                     'olama_manage_plans_list' => __('View Plan List', 'olama-school'),
+                    'olama_search_plans' => __('Search Plan', 'olama-school'),
                     'olama_create_plans' => __('Plan Creation', 'olama-school'),
                     'olama_manage_plans_comparison' => __('Plan Comparison', 'olama-school'),
                     'olama_manage_plans_schedule' => __('Weekly Schedule', 'olama-school'),
@@ -53,6 +54,7 @@ class Olama_School_Permissions
                     'olama_manage_plans_load' => __('Plan Load', 'olama-school'),
                     'olama_view_plans_load' => __('View Plan Load', 'olama-school'),
                     'olama_manage_plans_coverage' => __('Curriculum Coverage', 'olama-school'),
+                    'olama_review_queue' => __('Review Queue', 'olama-school'),
                     'olama_manage_own_plans' => __('Edit Own Plans', 'olama-school'),
                     'olama_approve_plans' => __('Approve/Request Edits', 'olama-school'),
                 )
@@ -78,6 +80,7 @@ class Olama_School_Permissions
                     'olama_view_curriculum_timeline' => __('View Timeline', 'olama-school'),
                     'olama_manage_curriculum_upload' => __('Bulk Upload', 'olama-school'),
                     'olama_manage_curriculum_analysis' => __('Curriculum Analysis', 'olama-school'),
+                    'olama_teacher_syllabus' => Olama_Teacher_Syllabus::label('Teacher Syllabus', 'مناهج المعلمين'),
                 )
             ),
             'settings' => array(
@@ -85,6 +88,8 @@ class Olama_School_Permissions
                 'caps' => array(
                     'olama_access_settings_mgmt' => __('Access Management', 'olama-school'),
                     'olama_manage_settings_general' => __('General Settings', 'olama-school'),
+                    'olama_view_settings_backup' => __('Backup & Restore', 'olama-school'),
+                    'olama_view_settings_logs' => __('Logs', 'olama-school'),
                     'olama_manage_settings_shortcode' => __('Shortcode Generator', 'olama-school'),
                 )
             ),
@@ -96,7 +101,7 @@ class Olama_School_Permissions
      */
     public static function can($capability, $user_id = null)
     {
-        if (in_array($capability, array('olama_manage_attendance', 'olama_access_exam_halls', 'olama_manage_hall_attendance'), true) && self::is_assistant($user_id)) {
+        if (!class_exists('Olama_Users_Navigation') && in_array($capability, array('olama_manage_attendance', 'olama_access_exam_halls', 'olama_manage_hall_attendance'), true) && self::is_assistant($user_id)) {
             return true;
         }
         if (class_exists('Olama_Core_Permissions')) {
