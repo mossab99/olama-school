@@ -2616,7 +2616,7 @@ class Olama_School_Admin
                                         $days = array('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday');
                                         foreach ($days as $day): ?>
                                             <option value="<?php echo strtolower($day); ?>" <?php selected($settings['start_day'] ?? 'monday', strtolower($day)); ?>>
-                                                <?php echo $day; ?>
+                                                <?php echo esc_html(__($day, 'olama-school')); ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -2630,7 +2630,7 @@ class Olama_School_Admin
                                     <select name="olama_school_settings[last_day]" <?php echo !$is_admin ? 'disabled' : ''; ?>>
                                         <?php foreach ($days as $day): ?>
                                             <option value="<?php echo strtolower($day); ?>" <?php selected($settings['last_day'] ?? 'friday', strtolower($day)); ?>>
-                                                <?php echo $day; ?>
+                                                <?php echo esc_html(__($day, 'olama-school')); ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -2697,7 +2697,7 @@ class Olama_School_Admin
                                 </tr>
                             <?php endif; ?>
                         </table>
-                        <?php submit_button(); ?>
+                        <?php submit_button(__('Save Changes', 'olama-school')); ?>
                     </form>
                 <?php elseif ($active_tab === 'backup'): ?>
                     <?php $this->render_backup_settings_content(); ?>

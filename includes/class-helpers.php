@@ -173,6 +173,7 @@ class Olama_School_Helpers
      */
     public static function is_arabic()
     {
+        if (function_exists('olama_erp_rtl')) return olama_erp_rtl();
         $settings = get_option('olama_school_settings', array());
         return isset($settings['default_lang']) && $settings['default_lang'] === 'ar';
     }
@@ -290,10 +291,23 @@ class Olama_School_Helpers
             return '';
         }
         $text = trim($text);
+        if (function_exists('olama_erp_ui')) {
+            if (olama_erp_rtl()) {
+                $map = self::erp_translations();
+                if (isset($map[$text])) return $map[$text];
+            }
+            return olama_erp_ui($text, 'school');
+        }
         if (!self::is_arabic()) {
             return $text;
         }
 
+        $map = self::erp_translations();
+        return $map[$text] ?? $text;
+    }
+
+    public static function erp_translations()
+    {
         static $map = array(
         'Olama School' => 'أكاديمية علماء المستقبل',
         'Dashboard' => 'لوحة القيادة',
@@ -1874,7 +1888,7 @@ class Olama_School_Helpers
 
         );
 
-        return $map[$text] ?? $text;
+        return $map;
     }
 
     /**

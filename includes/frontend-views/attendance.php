@@ -5,7 +5,7 @@ foreach ($students as $student) {
 }
 ?>
 <link rel="stylesheet" href="<?php echo esc_url(OLAMA_SCHOOL_URL . 'assets/css/attendance.css?ver=' . filemtime(OLAMA_SCHOOL_PATH . 'assets/css/attendance.css')); ?>">
-<div class="olama-attendance-shortcode" dir="<?php echo is_rtl() ? 'rtl' : 'ltr'; ?>">
+<div class="olama-attendance-shortcode" dir="<?php echo (function_exists('olama_erp_rtl') ? olama_erp_rtl() : is_rtl()) ? 'rtl' : 'ltr'; ?>">
     <div class="olama-attendance-header">
         <h2><?php echo esc_html(Olama_School_Helpers::translate('Daily Attendance')); ?></h2>
         <p><?php echo esc_html($active_year->year_name ?? ''); ?> · <?php echo esc_html($active_semester->semester_name ?? ''); ?></p>

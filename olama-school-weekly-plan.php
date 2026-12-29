@@ -247,7 +247,7 @@ add_action('admin_init', 'olama_check_db_reset');
  */
 function olama_school_force_locale($locale)
 {
-    if (is_admin() && Olama_School_Helpers::is_arabic()) {
+    if (!function_exists('olama_erp_language') && is_admin() && Olama_School_Helpers::is_arabic()) {
         return 'ar';
     }
     return $locale;
